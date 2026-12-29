@@ -1,6 +1,8 @@
 [versions]
-agp = "8.9.2"
-kotlin = "2.0.21"
+agp = "8.13.2"
+# kotlin v2.2.21 is the minimum supported version for AGP 9.0
+# https://developer.android.com/build/migrate-to-built-in-kotlin#kgp-version
+kotlin = "2.2.21"
 
 jackson = "2.19.0"
 kaml = "0.77.0"

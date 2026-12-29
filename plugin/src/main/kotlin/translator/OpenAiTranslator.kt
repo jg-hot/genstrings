@@ -3,6 +3,7 @@ package io.genstrings.translator
 import com.aallam.openai.api.chat.ChatCompletionRequest
 import com.aallam.openai.api.chat.ChatMessage
 import com.aallam.openai.api.chat.ChatRole
+import com.aallam.openai.api.chat.Effort
 import com.aallam.openai.api.logging.LogLevel
 import com.aallam.openai.api.model.ModelId
 import com.aallam.openai.client.LoggingConfig
@@ -12,10 +13,40 @@ import io.genstrings.model.Language
 import io.genstrings.model.StringResource
 import kotlinx.coroutines.runBlocking
 
+// only a subset of models are currently supported (input validation, pricing, etc)
+enum class OpenAiModel(val modelId: String) {
+    Gpt6Luna("gpt-6-luna"),
+    Gpt4p1("gpt-4.1"),
+}
+
 class OpenAiTranslator(
     private val config: GenstringsOpenAiConfig,
     private val promptBuilder: PromptBuilder,
 ) : Translator {
+
+    val model = OpenAiModel.entries.find { it.modelId == config.model }
+        ?: throw Exception("Unsupported OpenAI model: ${config.model}")
+
+    init {
+        when (model) {
+            OpenAiModel.Gpt4p1 -> {
+                require(config.reasoningEffort == null) {
+                    "Reasoning effort is not supported for ${model.modelId}"
+                }
+            }
+
+            OpenAiModel.Gpt6Luna -> {
+                require(config.reasoningEffort != null) {
+                    "Reasoning effort is required for ${model.modelId}"
+                }
+            }
+        }
+        if (config.reasoningEffort != null) {
+            require(config.reasoningEffort == "none" || config.temperature == null) {
+                "OpenAI temperature must be omitted when reasoning_effort is not \"none\"."
+            }
+        }
+    }
 
     private val client = OpenAI(
         token = config.apiKey,
@@ -42,6 +73,7 @@ class OpenAiTranslator(
                     content = prompt.message,
                 ),
             ),
+            reasoningEffort = config.reasoningEffort?.let { Effort(it) },
             temperature = config.temperature,
         )
         onPreTranslate.invoke(prompt.message)
@@ -51,11 +83,12 @@ class OpenAiTranslator(
         }
         val text = completion.choices.firstOrNull()?.message?.content
             ?: throw Exception("OpenAI response did not include a message")
-        val metadata = mapOf(
-            "provider" to "openai",
-            "model" to config.model,
-            "temperature" to config.temperature.toString(),
-        )
+        val metadata = buildMap {
+            put("provider", "openai")
+            put("model", config.model)
+            config.reasoningEffort?.let { put("reasoning_effort", it) }
+            config.temperature?.let { put("temperature", it.toString()) }
+        }
         return TranslationOutput(text, metadata)
     }
 
@@ -65,12 +98,12 @@ class OpenAiTranslator(
     override fun estimateTranslationCost(
         string: StringResource, appContext: String?, language: Language
     ): Double {
-        val (inputCostPerToken, outputCostPerToken) = when (config.model) {
-            "gpt-4.1" ->
-                (2.00 / 1E6) to (8.00 / 1E6)
+        val (inputCostPerToken, outputCostPerToken) = when (model) {
+            OpenAiModel.Gpt6Luna ->
+                (0.10 / 1E6) to (0.50 / 1E6)
 
-            else ->
-                throw Exception("Pricing unavailable for model: ${config.model}")
+            OpenAiModel.Gpt4p1 ->
+                (2.00 / 1E6) to (8.00 / 1E6)
         }
 
         val prompt = promptBuilder.buildPrompt(string, appContext, language)

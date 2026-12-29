@@ -1,8 +1,6 @@
 [versions]
-gradle = "8.12"
-# this should match the agp version in plugin/gradle/libs.versions.toml
-agp = "8.9.2"
-kotlin = "2.0.21"
+gradle = "9.6.0"
+agp = "9.5.3"
 
 junitext = "1.2.1"
 androidtest = "1.6.2"
@@ -13,4 +11,3 @@ test-runner = { group = "androidx.test", name = "runner", version.ref = "android
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
